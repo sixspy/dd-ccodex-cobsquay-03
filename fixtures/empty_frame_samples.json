@@ -1,0 +1,20 @@
+[
+  {
+    "id": "QY-END-EMPTY-03",
+    "berth_id": 4,
+    "berth_code": "B-C3",
+    "berth_name": "丙三泊位",
+    "lane": "集装箱深槽",
+    "hoist_label": "HOIST-C3-DEEP",
+    "title": "丙三泊位集装箱深槽 · 双END空帧",
+    "description": "两枚END紧贴在一起，中间没有吊具载荷；空吊不计有效吊次。",
+    "stream_hex": "c00c51592d4c4f41442d31303100c0c00c51592d4c4f41442d31303200c0",
+    "valid_baseline_known": true,
+    "expected": {
+      "valid_frames": 2,
+      "empty_frames": 1,
+      "bad_frames": 0,
+      "empty_lift_increment": 0
+    }
+  }
+]

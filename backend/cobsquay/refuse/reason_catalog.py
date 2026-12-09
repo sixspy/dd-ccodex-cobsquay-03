@@ -11,6 +11,7 @@ REASONS: dict[str, dict[str, str]] = {
     "cobs_code_oob": {"label": "COBS越界", "severity": "high"},
     "tail_garbage": {"label": "帧尾垃圾", "severity": "medium"},
     "empty_frame": {"label": "空帧", "severity": "low"},
+    "stream_not_single_frame": {"label": "整流非单帧", "severity": "medium"},
     "bad_hex": {"label": "十六进制非法", "severity": "low"},
 }
 

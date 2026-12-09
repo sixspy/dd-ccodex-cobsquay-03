@@ -10,6 +10,20 @@
 
 默认值班账号：`quay01` / `quay01`。
 
+## 刀3 主链路：双END空帧禁计有效吊次
+
+两枚 END 贴在一起是空吊，不是有效吊次。当班路径选定后不许改口，
+空帧记账只留一种：
+
+- **甲路径**：空帧丢弃，正式吊次册零增，不进拒帧廊。
+- **乙路径**：空帧进拒帧廊草稿，裁定前有效吊次停住不加一，
+  裁定后一次记成无效，不得晋升为正式吊次。
+
+接口：`/api/hoist/empty-frame/{sample,policy,ingest,adjudicate,status,events}`，
+样本 `QY-END-EMPTY-03`（丙三泊位 · 集装箱深槽）。空帧计数面、有效吊次册面、
+廊面三面同源一致由 `status` 裁定；风暴压测见
+`tests/test_empty_frame_storm.py` 与 `scripts/stress_empty_storm.py`。
+
 ## 本地开发
 
 ```bash

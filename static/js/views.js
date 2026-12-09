@@ -2,6 +2,69 @@
 (function () {
   const { defineComponent } = Vue;
 
+  // 三面同源一致卡：空帧计数面 / 有效吊次册面 / 廊面，缺一处即假绿
+  const ConsistencyCard = defineComponent({
+    name: "ConsistencyCard",
+    props: ["api", "berthId"],
+    emits: ["toast"],
+    data() {
+      return { status: null, loading: false };
+    },
+    mounted() {
+      this.load();
+    },
+    watch: {
+      berthId() {
+        this.load();
+      },
+    },
+    methods: {
+      async load() {
+        if (!this.berthId) return;
+        this.loading = true;
+        try {
+          this.status = await this.api.emptyFrameStatus(this.berthId);
+        } catch (e) {
+          this.$emit("toast", e.message);
+        } finally {
+          this.loading = false;
+        }
+      },
+    },
+    template: `
+    <div class="result-card consistency" v-if="status">
+      <h3>
+        空帧三面同源
+        <span :class="['pill', status.consistent ? 'ok' : 'bad']">
+          {{ status.consistent ? '一致' : '假绿风险' }}
+        </span>
+        <span class="pill warn" v-if="!status.policy">未选定路径</span>
+        <span class="pill ok" v-else>{{ status.policy === 'A' ? '甲路径·零增' : '乙路径·廊草稿' }}</span>
+      </h3>
+      <div class="stats">
+        <div class="stat">空帧计数面<br /><b>{{ status.surfaces.empty_count.total }}</b> 事件
+          <div class="small muted">丢弃 {{ status.surfaces.empty_count.dropped }} ·
+            草稿 {{ status.surfaces.empty_count.draft }} ·
+            无效 {{ status.surfaces.empty_count.invalid }}</div>
+        </div>
+        <div class="stat">有效吊次册面<br /><b>{{ status.surfaces.ledger.formal_total }}</b> 吊
+          <div class="small muted">主链路应记 {{ status.surfaces.ledger.stream_expected_valid }}
+            · 实记 {{ status.surfaces.ledger.stream_formal_actual }}</div>
+        </div>
+        <div class="stat">廊面空帧记录<br /><b>{{ status.surfaces.gallery.empty_total }}</b> 条
+          <div class="small muted">草稿 {{ status.surfaces.gallery.draft }} ·
+            已裁定无效 {{ status.surfaces.gallery.invalid }}</div>
+        </div>
+      </div>
+      <p class="small muted">
+        校验：册面 {{ status.checks.ledger_ok ? '✓' : '✗' }} ·
+        计数面 {{ status.checks.events_ok ? '✓' : '✗' }} ·
+        廊面 {{ status.checks.gallery_ok ? '✓' : '✗' }}
+        <button class="ghost small-btn" @click="load">刷新</button>
+      </p>
+    </div>`,
+  });
+
   const LoginView = defineComponent({
     name: "LoginView",
     props: ["api"],
@@ -47,16 +110,19 @@
     name: "FeedView",
     props: ["api"],
     emits: ["toast"],
+    components: { ConsistencyCard },
     data() {
       return {
         berths: [],
         feeds: [],
         form: { berth_id: 1, hoist_label: "HOIST-01", payload: "QCARGO-吊具姿态|北岸|序列001" },
         lastResult: null,
+        ef: { berth_id: 4, policy: null, streamHex: "", result: null, sample: null },
       };
     },
     async mounted() {
       await this.refresh();
+      await this.efLoadPolicy();
     },
     methods: {
       async refresh() {
@@ -86,6 +152,63 @@
           this.$emit("toast", e.message);
         }
       },
+      async efLoadPolicy() {
+        try {
+          const p = await this.api.emptyFramePolicy(Number(this.ef.berth_id));
+          this.ef.policy = p.path || null;
+        } catch (e) {
+          this.$emit("toast", e.message);
+        }
+      },
+      async efSetPolicy(path) {
+        try {
+          const r = await this.api.emptyFrameSetPolicy({
+            berth_id: Number(this.ef.berth_id),
+            path,
+          });
+          if (r.ok) {
+            this.ef.policy = r.path;
+            this.$emit("toast", "已选定" + (path === "A" ? "甲" : "乙") + "路径，当班不许改口");
+          } else {
+            this.$emit("toast", r.detail || r.error);
+          }
+          await this.efLoadPolicy();
+        } catch (e) {
+          this.$emit("toast", e.message);
+        }
+      },
+      async efLoadSample() {
+        try {
+          const s = await this.api.emptyFrameSample();
+          this.ef.sample = s.sample;
+          this.ef.streamHex = s.sample.stream_hex;
+          this.ef.berth_id = s.sample.berth_id;
+          await this.efLoadPolicy();
+          this.$emit("toast", "已载入样本 " + s.sample.id);
+        } catch (e) {
+          this.$emit("toast", e.message);
+        }
+      },
+      async efIngest() {
+        try {
+          const r = await this.api.emptyFrameIngest({
+            berth_id: Number(this.ef.berth_id),
+            hoist_label: (this.ef.sample && this.ef.sample.hoist_label) || "HOIST-STREAM",
+            stream_hex: this.ef.streamHex,
+          });
+          this.ef.result = r;
+          this.$emit(
+            "toast",
+            r.ok
+              ? (r.duplicate ? "重复流已去重" : "主链路落账完成") +
+                " · 有效+" + r.valid_frames + " 空帧" + r.empty_frames
+              : r.detail || r.error
+          );
+          await this.efLoadPolicy();
+        } catch (e) {
+          this.$emit("toast", e.message);
+        }
+      },
     },
     computed: {
       helpHtml() {
@@ -111,6 +234,42 @@
           <h3>最近帧摘要</h3>
           <p>feed #{{ lastResult.feed_id }} · 长 {{ lastResult.stuffed_len }} 字节</p>
           <pre class="hex">{{ lastResult.stuffed_hex }}</pre>
+        </div>
+        <div class="result-card">
+          <h3>空帧流主链路 <span class="pill bad">刀3</span></h3>
+          <p class="muted">双END空帧禁计有效吊次：两枚END贴在一起是空吊，不是有效吊次。</p>
+          <div class="inline-form">
+            <select v-model="ef.berth_id" @change="efLoadPolicy">
+              <option v-for="b in berths" :key="b.id" :value="b.id">{{ b.code }} · {{ b.name }}</option>
+            </select>
+            <span v-if="ef.policy" class="pill ok">
+              {{ ef.policy === 'A' ? '甲路径·空帧零增' : '乙路径·廊草稿裁定' }}
+            </span>
+            <template v-else>
+              <button class="ghost" @click="efSetPolicy('A')">选定甲路径</button>
+              <button class="ghost" @click="efSetPolicy('B')">选定乙路径</button>
+            </template>
+            <button class="ghost" @click="efLoadSample">载入样本 QY-END-EMPTY-03</button>
+          </div>
+          <p class="small muted" v-if="ef.policy">当班选定后不许改口；空帧记账只留一种，两边不得混用。</p>
+          <label>流十六进制<textarea v-model="ef.streamHex" rows="3" class="mono"></textarea></label>
+          <div class="inline-form">
+            <button class="primary" @click="efIngest" :disabled="!ef.streamHex">投喂主链路</button>
+          </div>
+          <div v-if="ef.result && ef.result.ok" class="result-card ok">
+            <p>
+              有效吊次 +{{ ef.result.valid_frames }}（册 {{ ef.result.formal_before }} →
+              {{ ef.result.formal_after }}）· 空帧 {{ ef.result.empty_frames }}
+              （{{ ef.result.empty_accounting === 'gallery_draft' ? '进拒帧廊草稿' : '丢弃零增' }}）
+              · 坏帧 {{ ef.result.bad_frames }}
+              <span v-if="ef.result.duplicate" class="pill warn">重复流已去重</span>
+            </p>
+          </div>
+          <div v-if="ef.result && !ef.result.ok" class="result-card bad">
+            <p>{{ ef.result.detail || ef.result.error }}</p>
+          </div>
+          <consistency-card :api="api" :berth-id="Number(ef.berth_id)" ref="efCard"
+            @toast="(m) => $emit('toast', m)" v-if="ef.result" :key="ef.result.ingest_id" />
         </div>
         <div v-html="helpHtml"></div>
       </div>
@@ -210,11 +369,18 @@
     name: "FormalView",
     props: ["api"],
     emits: ["toast"],
+    components: { ConsistencyCard },
     data() {
-      return { items: [], feedId: "", versionId: 1 };
+      return { items: [], feedId: "", versionId: 1, statusBerth: 4, berths: [] };
     },
     async mounted() {
       await this.load();
+      try {
+        const b = await this.api.berths();
+        this.berths = b.items || [];
+      } catch (e) {
+        /* ignore */
+      }
     },
     methods: {
       async load() {
@@ -241,13 +407,18 @@
     template: `
     <section class="panel">
       <h2>正式吊次册</h2>
-      <p class="muted">仅 decode 通过且版本已登记之投喂可升册。</p>
+      <p class="muted">仅 decode 通过且版本已登记之投喂可升册；双END空帧禁计有效吊次。</p>
       <div class="inline-form">
         <label>投喂 ID<input v-model="feedId" /></label>
         <label>帧版本<input v-model="versionId" type="number" min="1" /></label>
         <button class="primary" @click="commit">确认升册</button>
         <button class="ghost" @click="load">刷新</button>
+        <select v-model="statusBerth">
+          <option v-for="b in berths" :key="b.id" :value="b.id">{{ b.code }} · {{ b.name }}</option>
+        </select>
       </div>
+      <consistency-card :api="api" :berth-id="Number(statusBerth)"
+        @toast="(m) => $emit('toast', m)" />
       <table>
         <thead><tr><th>序</th><th>泊位</th><th>吊具</th><th>版本</th><th>载荷</th><th>时间</th></tr></thead>
         <tbody>
@@ -268,8 +439,15 @@
     name: "RefuseView",
     props: ["api"],
     emits: ["toast"],
+    components: { ConsistencyCard },
     data() {
-      return { items: [], summary: {}, probeHex: "c0c0" };
+      return {
+        items: [],
+        summary: {},
+        probeHex: "c0c0",
+        statusBerth: 4,
+        emptyEvents: [],
+      };
     },
     async mounted() {
       await this.reload();
@@ -280,6 +458,8 @@
           const res = await this.api.refuseList();
           this.items = res.items || [];
           this.summary = res.summary || {};
+          const ev = await this.api.emptyFrameEvents(Number(this.statusBerth));
+          this.emptyEvents = ev.items || [];
         } catch (e) {
           this.$emit("toast", e.message);
         }
@@ -293,22 +473,60 @@
           this.$emit("toast", e.message);
         }
       },
+      async adjudicate(eventId) {
+        try {
+          const r = await this.api.emptyFrameAdjudicate(eventId);
+          this.$emit("toast", r.ok ? "已裁定无效，不得晋升" : r.detail || r.error);
+          await this.reload();
+        } catch (e) {
+          this.$emit("toast", e.message);
+        }
+      },
     },
     template: `
     <section class="panel">
       <h2>拒帧廊</h2>
-      <p class="muted">展示被拒帧与原因，禁止与正式册混读假绿。</p>
+      <p class="muted">展示被拒帧与原因，禁止与正式册混读假绿；乙路径空帧草稿在此裁定。</p>
       <p>累计 {{ summary.total || 0 }} 条</p>
       <div class="inline-form">
         <input v-model="probeHex" class="mono wide" />
         <button @click="probe">探测并登记</button>
       </div>
+      <consistency-card :api="api" :berth-id="Number(statusBerth)"
+        @toast="(m) => $emit('toast', m)" />
+      <div class="result-card" v-if="emptyEvents.length">
+        <h3>空帧事件（泊位 {{ statusBerth }}）</h3>
+        <table>
+          <thead><tr><th>事件</th><th>路径</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr v-for="ev in emptyEvents" :key="ev.id">
+              <td>#{{ ev.id }} · 帧位 {{ ev.frame_index }}</td>
+              <td>{{ ev.path === 'A' ? '甲' : '乙' }}</td>
+              <td>
+                <span :class="['pill', ev.status === 'draft' ? 'warn' : (ev.status === 'invalid' ? 'bad' : 'ok')]">
+                  {{ ev.status === 'draft' ? '草稿待裁定' : (ev.status === 'invalid' ? '已裁定无效' : '已丢弃零增') }}
+                </span>
+              </td>
+              <td>
+                <button v-if="ev.status === 'draft'" class="ghost small-btn"
+                  @click="adjudicate(ev.id)">裁定无效</button>
+                <span v-else class="muted small">—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <table>
-        <thead><tr><th>来源</th><th>原因</th><th>说明</th><th>帧</th></tr></thead>
+        <thead><tr><th>来源</th><th>原因</th><th>裁定</th><th>说明</th><th>帧</th></tr></thead>
         <tbody>
           <tr v-for="row in items" :key="row.id">
             <td>{{ row.source }}</td>
             <td><span class="pill bad">{{ row.display_status }}</span></td>
+            <td>
+              <span :class="['pill', row.adjudication === 'draft' ? 'warn' : (row.adjudication === 'invalid' ? 'bad' : 'ok')]">
+                {{ row.adjudication_label }}
+              </span>
+            </td>
             <td>{{ row.reason_text }}</td>
             <td class="mono small">{{ row.frame_hex }}</td>
           </tr>
@@ -399,5 +617,6 @@
     FormalView,
     RefuseView,
     LinePerfView,
+    ConsistencyCard,
   };
 })();

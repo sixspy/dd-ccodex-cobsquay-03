@@ -435,3 +435,15 @@ tbody tr:nth-child(even) {
   padding-left: 1.1rem;
   line-height: 1.55;
 }
+
+/* 空帧三面同源卡与小按钮 */
+.consistency .stat b {
+  font-size: 1.25rem;
+  color: var(--accent-2);
+}
+
+.small-btn {
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+  margin-left: 0.5rem;
+}

@@ -8,7 +8,7 @@ from cobsquay import db
 from cobsquay.berth.service import BerthService
 from cobsquay.hoist.pipeline import build_stuffed_frame, parse_payload_input, verify_roundtrip
 from cobsquay.stuffing.cobs import cobs_decode
-from cobsquay.stuffing.slip import slip_decode
+from cobsquay.stuffing.slip import count_end_markers, slip_decode
 
 
 class HoistService:
@@ -103,6 +103,31 @@ class HoistService:
             ).fetchone()
             if not ver:
                 return {"ok": False, "error": "version_unregistered"}
+            frame_bytes = bytes.fromhex(feed["stuffed_hex"])
+            if count_end_markers(frame_bytes) != 2:
+                conn.execute(
+                    """
+                    INSERT INTO refuse_frames (source, frame_hex, reason_code, reason_text, berth_id)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        f"feed:{feed_id}",
+                        feed["stuffed_hex"],
+                        "stream_not_single_frame",
+                        "整流含多帧/空帧，禁作单次吊升册",
+                        feed["berth_id"],
+                    ),
+                )
+                return {"ok": False, "error": "stream_not_single_frame", "refused": True}
+            inner, slip_err = slip_decode(frame_bytes, require_boundaries=True)
+            if slip_err is None and not inner:
+                # 双END空帧：空吊不是有效吊次。空帧账只能留一种，
+                # 由空帧流主链路记，此处只拒升册，不再另记廊面。
+                return {
+                    "ok": False,
+                    "error": "empty_frame",
+                    "detail": "双END空帧禁计有效吊次",
+                }
             rt = verify_roundtrip(feed["stuffed_hex"])
             if not rt.get("ok"):
                 conn.execute(

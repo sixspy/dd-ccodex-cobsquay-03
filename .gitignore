@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+tests/_test_cobsquay.sqlite
+venv/
+**/__pycache__/
+data/*.db
+data/test_*.db
+*.db
+**/*.db
+**/*.bak
+logs/
+evidence/
+tools/*.log

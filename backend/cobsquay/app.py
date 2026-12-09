@@ -12,6 +12,7 @@ from cobsquay import db, seed
 from cobsquay.routes_berth import router as berth_router
 from cobsquay.routes_auth import router as auth_router
 from cobsquay.routes_cuts import router as cuts_router
+from cobsquay.routes_emptyframe import router as emptyframe_router
 from cobsquay.routes_hoist import router as hoist_router
 from cobsquay.routes_lineperf import router as lineperf_router
 from cobsquay.routes_meta import router as meta_router
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(berth_router)
     app.include_router(hoist_router)
+    app.include_router(emptyframe_router)
     app.include_router(refuse_router)
     app.include_router(lineperf_router)
     app.include_router(cuts_router)

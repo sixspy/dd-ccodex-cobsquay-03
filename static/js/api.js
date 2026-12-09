@@ -98,5 +98,29 @@
     cutProbe(id, body) {
       return request("/api/cuts/" + id + "/probe", { method: "POST", body: body || {} });
     },
+    emptyFrameSample() {
+      return request("/api/hoist/empty-frame/sample");
+    },
+    emptyFramePolicy(berthId) {
+      return request("/api/hoist/empty-frame/policy?berth_id=" + berthId);
+    },
+    emptyFrameSetPolicy(body) {
+      return request("/api/hoist/empty-frame/policy", { method: "POST", body: body });
+    },
+    emptyFrameIngest(body) {
+      return request("/api/hoist/empty-frame/ingest", { method: "POST", body: body });
+    },
+    emptyFrameAdjudicate(eventId) {
+      return request("/api/hoist/empty-frame/adjudicate", {
+        method: "POST",
+        body: { event_id: eventId },
+      });
+    },
+    emptyFrameStatus(berthId) {
+      return request("/api/hoist/empty-frame/status?berth_id=" + berthId);
+    },
+    emptyFrameEvents(berthId) {
+      return request("/api/hoist/empty-frame/events?berth_id=" + berthId);
+    },
   };
 })();
